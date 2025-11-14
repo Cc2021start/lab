@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>智能信息技术处理与应用 — 成果展示</title>
+<meta name="theme-color" content="#2563eb" />
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="assets/team-avatar.png" alt="团队LOGO" onerror="this.style.display='none'">
+    <div>
+      <div class="title">智能信息技术处理与应用团队</div>
+      <div class="subtitle">实验室拥有固定教师11名：其中博导1人，教授2人，副教授7人。具备博士学位的教师占90.9%，且具有海外留学/工作经历的研究人员达81.8%。现有博士后2人，博士、硕士研究生超过100人</div>
+    </div>
+  </header>
+
+  <section class="intro" aria-labelledby="about">
+    <h2 id="about">关于我们</h2>
+    <div class="intro-content">电子科技大学智能信息技术处理与应用团队致力于推动人工智能技术在多个垂直场景中的深度应用，涵盖军事、智能媒体、智慧城市、工业互联、教育科技等领域。依托国家级重点实验室和四川省重点平台，团队在智能协同计算、大模型自主协同、边缘计算与嵌入式AI等方面取得了显著突破。团队成员包括多名博士和拥有海外经历的顶尖科研人员，拥有丰富的跨学科研究经验。我们致力于推动技术与产业的深度融合，取得了诸多国家级科研项目成果，并在国防、工业、智慧城市等领域实现了大规模应用。团队的优势在于强大的科研实力、前瞻性的技术研发方向以及丰富的成果转化经验。</div>
+  </section>
+
+  <div class="toolbar" role="region" aria-label="筛选与搜索">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-type="all" onclick="switchTab(event)">全部</button>
+      <button class="tab" data-type="project" onclick="switchTab(event)">项目成果</button>
+      <button class="tab" data-type="research" onclick="switchTab(event)">科研成果</button>
+    </div>
+
+    <div class="search">
+      <input id="q" type="search" placeholder="搜索标题、关键词或标签..." oninput="onFilterChange()">
+    </div>
+  </div>
+
+  <main id="grid" class="grid" aria-live="polite"></main>
+
+  <div id="pager" class="pager" aria-label="分页控件" style="display:none"></div>
+
+  <footer>© <span id="year"></span> 智能信息技术处理与应用团队 · 电子科技大学</footer>
+</div>
+
+<!-- modal -->
+<div id="modalBack" class="modal-backdrop" onclick="closeModal(event)">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <div>
+        <div id="modalTitle" class="modal-title"></div>
+        <div id="modalMeta" class="modal-meta" style="margin-top:8px"></div>
+      </div>
+      <div><button class="btn btn-ghost" onclick="closeModal()" aria-label="关闭详情">关闭</button></div>
+    </div>
+    <div id="modalContent" class="modal-body"></div>
+  </div>
+</div>
+
+<script>
+/* 每页显示 8 个卡片 */
+const PAGE_SIZE_DEFAULT = 8;
+
+let STORE = [];
+let CUR_TAB = 'all';
+let QUERY = '';
+let PAGE_SIZE = PAGE_SIZE_DEFAULT;
+let CUR_PAGE = 1;
+
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+document.getElementById('year').textContent = new Date().getFullYear();
+
+fetch('data.json').then(r=>{
+  if(!r.ok) throw new Error('无法加载 data.json');
+  return r.json();
+}).then(j=>{
+  STORE = Array.isArray(j) ? j : [];
+  render();
+}).catch(e=>{
+  document.getElementById('grid').innerHTML = `<div class="empty">加载 data.json 出错：${escapeHtml(e.message||e)}</div>`;
+});
+
+function switchTab(e){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  e.currentTarget.classList.add('active');
+  CUR_TAB = e.currentTarget.dataset.type;
+  CUR_PAGE = 1;
+  render();
+}
+function onFilterChange(){ QUERY = (document.getElementById('q').value||'').trim().toLowerCase(); CUR_PAGE = 1; render(); }
+
+function getFiltered(){
+  return STORE.filter(it=>{
+    if(CUR_TAB!=='all' && it.type !== CUR_TAB) return false;
+    const hay = (it.title + ' ' + it.desc + ' ' + (it.tags||'') + ' ' + (it.institution||'')).toLowerCase();
+    return hay.includes(QUERY);
+  });
+}
+
+function render(){
+  const grid = document.getElementById('grid');
+  const pager = document.getElementById('pager');
+  grid.innerHTML = '';
+  const items = getFiltered();
+  if(items.length === 0){
+    pager.style.display = 'none';
+    grid.innerHTML = '<div class="empty">未找到匹配项。</div>';
+    return;
+  }
+
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if(CUR_PAGE > totalPages) CUR_PAGE = totalPages;
+  const start = (CUR_PAGE - 1) * PAGE_SIZE;
+  const pageItems = items.slice(start, start + PAGE_SIZE);
+
+  const frag = document.createDocumentFragment();
+  pageItems.forEach((it, idx)=>{
+    const card = document.createElement('article'); card.className = 'card';
+    const idxGlobal = start + idx;
+
+    // 根据类型显示不同的内容（不含图片，不含标签）
+    let contentHTML = '';
+    if(it.type === 'project'){
+      // 项目类型
+      contentHTML = `
+        <div class="card-body">
+          <div class="card-content">
+            <div class="card-title">${escapeHtml(it.title)}</div>
+            <div class="card-desc">${escapeHtml(it.desc || '')}</div>
+          </div>
+          <div class="card-footer">
+            <div class="card-info">
+              ${it.institution ? `<div class="card-info-item">${escapeHtml(it.institution)}</div>` : ''}
+              ${it.date ? `<div class="card-info-item">${escapeHtml(it.date)}</div>` : ''}
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openDetail(${idxGlobal})">详情</button>
+          </div>
+        </div>
+      `;
+    } else if(it.type === 'research'){
+      // 科研类型
+      contentHTML = `
+        <div class="card-body">
+          <div class="card-content">
+            <div class="card-title">${escapeHtml(it.title)}</div>
+            <div class="card-desc">${escapeHtml(it.desc || '')}</div>
+          </div>
+          <div class="card-footer">
+            <div class="card-info">
+              ${it.institution ? `<div class="card-info-item">${escapeHtml(it.institution)}</div>` : ''}
+              ${it.date ? `<div class="card-info-item">${escapeHtml(it.date)}</div>` : ''}
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openDetail(${idxGlobal})">详情</button>
+          </div>
+        </div>
+      `;
+    } else {
+      // 其他类型（默认）
+      contentHTML = `
+        <div class="card-body">
+          <div class="card-content">
+            <div class="card-title">${escapeHtml(it.title)}</div>
+            <div class="card-desc">${escapeHtml(it.desc || '')}</div>
+          </div>
+          <div class="card-footer">
+            <div class="card-info">
+              ${it.institution ? `<div class="card-info-item">${escapeHtml(it.institution)}</div>` : ''}
+              ${it.date ? `<div class="card-info-item">${escapeHtml(it.date)}</div>` : ''}
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openDetail(${idxGlobal})">详情</button>
+          </div>
+        </div>
+      `;
+    }
+
+    card.innerHTML = contentHTML;
+    frag.appendChild(card);
+  });
+  grid.appendChild(frag);
+
+  // pager
+  if(totalPages > 1){
+    pager.style.display = 'flex';
+    pager.innerHTML = '';
+    const createBtn = (label, cls, onClick) => { const b = document.createElement('button'); b.className = 'page ' + (cls||''); b.textContent = label; b.onclick = onClick; return b; };
+    pager.appendChild(createBtn('← 上一页','',()=>{ if(CUR_PAGE>1){ CUR_PAGE--; render(); window.scrollTo({top:0,behavior:'smooth'}); }}));
+    const maxShow = 7;
+    const half = Math.floor(maxShow/2);
+    let startPage = Math.max(1, CUR_PAGE - half);
+    let endPage = Math.min(totalPages, startPage + maxShow - 1);
+    if(endPage - startPage < maxShow -1) startPage = Math.max(1, endPage - maxShow + 1);
+    if(startPage > 1){ pager.appendChild(createBtn('1','',()=>{ CUR_PAGE=1; render(); })); if(startPage>2) pager.appendChild(createBtn('...','',()=>{})); }
+    for(let p=startPage;p<=endPage;p++){
+      const cls = p===CUR_PAGE ? 'active' : '';
+      pager.appendChild(createBtn(p, cls, ((pp)=>()=>{ CUR_PAGE=pp; render(); })(p)));
+    }
+    if(endPage < totalPages){ if(endPage < totalPages-1) pager.appendChild(createBtn('...','',()=>{})); pager.appendChild(createBtn(totalPages,'',()=>{ CUR_PAGE=totalPages; render(); })); }
+    pager.appendChild(createBtn('下一页 →','',()=>{ if(CUR_PAGE<totalPages){ CUR_PAGE++; render(); window.scrollTo({top:0,behavior:'smooth'}); }}));
+  } else {
+    pager.style.display = 'none';
+  }
+}
+
+/* Modal */
+function openDetail(globalIndex){
+  const items = getFiltered();
+  const item = items[globalIndex] || items[0];
+  if(!item) return;
+
+  document.getElementById('modalTitle').textContent = item.title || '';
+
+  // 根据类型显示不同的meta信息
+  let metaText = '';
+  if(item.type === 'project'){
+    metaText = (item.institution || '') + (item.date ? (' · 完成时间：' + item.date) : '');
+  } else if(item.type === 'research'){
+    const parts = [];
+    if(item.institution) parts.push(item.institution);
+    if(item.date) parts.push('发表时间：' + item.date);
+    metaText = parts.join(' · ');
+  } else {
+    metaText = ((item.institution||'') + (item.date ? (' · ' + item.date) : '')).trim();
+  }
+  document.getElementById('modalMeta').textContent = metaText;
+
+  // 构建modal内容
+  const cont = document.getElementById('modalContent');
+  let modalHTML = '';
+
+  // 显示图片
+  if(item.image){
+    modalHTML += `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}">`;
+  }
+
+  // 根据类型显示不同的内容
+  if(item.type === 'project'){
+    modalHTML += `
+      <div class="modal-section">
+        <div class="modal-label">项目介绍</div>
+        <div class="modal-text">${escapeHtml(item.long_desc || item.desc || '')}</div>
+      </div>
+    `;
+  } else if(item.type === 'research'){
+    modalHTML += `
+      <div class="modal-section">
+        <div class="modal-label">论文介绍</div>
+        <div class="modal-text">${escapeHtml(item.long_desc || item.desc || '')}</div>
+      </div>
+    `;
+  } else {
+    modalHTML += `<div class="modal-text">${escapeHtml(item.long_desc || item.desc || '')}</div>`;
+  }
+
+  // 显示标签
+  if(item.tags){
+    modalHTML += `<div class="modal-meta"><strong>标签：</strong> ${escapeHtml(item.tags)}</div>`;
+  }
+
+  // 显示附件链接
+  if(item.pdf || item.data || item.demo){
+    modalHTML += `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px">`;
+    if(item.pdf) modalHTML += `<a class="btn btn-primary" href="${escapeHtml(item.pdf)}" target="_blank" rel="noopener">打开 PDF</a>`;
+    if(item.data) modalHTML += `<a class="btn btn-ghost" href="${escapeHtml(item.data)}" target="_blank" rel="noopener">下载数据</a>`;
+    if(item.demo) modalHTML += `<a class="btn btn-ghost" href="${escapeHtml(item.demo)}" target="_blank" rel="noopener">在线演示</a>`;
+    modalHTML += `</div>`;
+  }
+
+  cont.innerHTML = modalHTML;
+
+  const mb = document.getElementById('modalBack');
+  mb.style.display = 'flex';
+  setTimeout(()=> document.querySelector('.modal .btn')?.focus(), 120);
+}
+
+function closeModal(ev){
+  if(ev && ev.target && ev.target.id !== 'modalBack') return;
+  document.getElementById('modalBack').style.display = 'none';
+}
+
+document.addEventListener('keydown', e=>{ if(e.key === 'Escape'){ closeModal(); } });
+</script>
+</body>
+</html>
